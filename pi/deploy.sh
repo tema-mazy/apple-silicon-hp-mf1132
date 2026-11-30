@@ -16,7 +16,7 @@ for f in out/hpcups out/m1132-escl out/hp-laserjet_professional_m1132_mfp.ppd ou
 done
 
 echo "Copying to $PI:~/m1132"
-tar -C "$HERE" -cf - out install.sh m1132-escl.service 60-m1132-scanner.rules m1132-escl.avahi.service rpi-brcmfmac.conf m1132-oled.py m1132-oled.service m1132-wifi-recover.sh m1132-wifi-recover.service m1132-wifi-recover.timer hp-fw-upload.py hp-fw-upload@.service 61-hp-fw-upload.rules \
+tar -C "$HERE" -cf - out install.sh m1132-escl.service 60-m1132-scanner.rules m1132-escl.avahi.service rpi-brcmfmac.conf m1132-oled.py m1132-oled.service m1132-wifi-recover.sh m1132-wifi-recover.service m1132-wifi-recover.timer hp-fw-upload.py hp-fw-upload@.service 61-hp-fw-upload.rules m1132-web.py m1132-web.service nginx-m1132.conf \
     | ssh "$PI" 'rm -rf ~/m1132 && mkdir ~/m1132 && tar -C ~/m1132 -xf -'
 
 echo "Installing on $PI"

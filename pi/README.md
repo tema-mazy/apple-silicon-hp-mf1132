@@ -144,6 +144,19 @@ blanks after `OLED_TIMEOUT` seconds (default 600) without a state change and
 wakes on the next one; clock and temperature ticks do not count. `m1132-oled --png out.png`
 renders one frame to a file for layout work without the hardware.
 
+## Status page
+
+`install.sh` also sets up a small monitoring page: `m1132-web` (stdlib
+Python, localhost:8631, user `m1132-web`) reads `lpstat` and `systemctl`,
+and nginx (`nginx-light`, site `nginx-m1132.conf`) serves it on port 80.
+
+- `http://<host>.local/` - printers (state, accepting, message), active
+  jobs, the last 10 completed jobs and the state of cups, m1132-escl,
+  avahi-daemon, nginx and m1132-oled. Refreshes every 10 s.
+- `http://<host>.local/status.json` - the same data as JSON.
+
+The install replaces nginx's `default` site. Logs: `journalctl -u m1132-web`.
+
 ## Wi-Fi fallback hotspot
 
 If no known network is reachable, NetworkManager raises the profile
