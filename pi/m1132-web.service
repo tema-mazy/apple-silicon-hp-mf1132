@@ -1,0 +1,18 @@
+[Unit]
+Description=Print server status page (CUPS monitoring, behind nginx)
+After=cups.service network.target
+
+[Service]
+ExecStart=/usr/local/bin/m1132-web
+Restart=always
+RestartSec=5
+# A real user, not DynamicUser: systemctl is-active goes over the system
+# D-Bus, which refuses dynamic users (see m1132-oled.service).
+User=m1132-web
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

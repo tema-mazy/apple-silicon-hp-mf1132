@@ -6,6 +6,7 @@
 # - hp-fw-upload: sends the P1006 its firmware after every power-on
 # - m1132-escl scanner service (eSCL / AirScan), announced via Avahi
 # - m1132-oled status display on an I2C SSD1306 OLED (optional hardware)
+# - m1132-web status page (CUPS printers, jobs, services) via nginx on port 80
 #
 #   sudo ./install.sh [DIR]
 #
@@ -25,7 +26,7 @@ SVC=m1132-escl
 
 [ "$(id -u)" -eq 0 ] || { echo "run with sudo" >&2; exit 1; }
 [ "$(uname -m)" = aarch64 ] || { echo "this build is for 64-bit Raspberry Pi OS (aarch64) only" >&2; exit 1; }
-for f in out/hpcups out/$SVC "out/$PPD_NAME" "out/$P1006_PPD" hp-fw-upload.py hp-fw-upload@.service 61-hp-fw-upload.rules $SVC.service 60-m1132-scanner.rules $SVC.avahi.service rpi-brcmfmac.conf m1132-oled.py m1132-oled.service m1132-wifi-recover.sh m1132-wifi-recover.service m1132-wifi-recover.timer; do
+for f in out/hpcups out/$SVC "out/$PPD_NAME" "out/$P1006_PPD" hp-fw-upload.py hp-fw-upload@.service 61-hp-fw-upload.rules $SVC.service 60-m1132-scanner.rules $SVC.avahi.service rpi-brcmfmac.conf m1132-oled.py m1132-oled.service m1132-wifi-recover.sh m1132-wifi-recover.service m1132-wifi-recover.timer m1132-web.py m1132-web.service nginx-m1132.conf; do
     [ -f "$SRC/$f" ] || { echo "missing $SRC/$f" >&2; exit 1; }
 done
 
@@ -33,7 +34,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get install -y --no-install-recommends \
     cups cups-filters ghostscript avahi-daemon \
     libusb-1.0-0 libmicrohttpd12 libjpeg62-turbo libpng16-16 \
-    i2c-tools python3-smbus python3-pil fonts-dejavu-core python3-usb
+    i2c-tools python3-smbus python3-pil fonts-dejavu-core python3-usb nginx-light
 if dpkg -s printer-driver-hpcups >/dev/null 2>&1; then
     echo "printer-driver-hpcups is installed and owns /usr/lib/cups/filter/hpcups; remove it first" >&2
     exit 1
@@ -75,10 +76,30 @@ grep -q '^dtparam=i2c_arm=on' /boot/firmware/config.txt || echo 'dtparam=i2c_arm
 grep -qx 'i2c-dev' /etc/modules || echo 'i2c-dev' >> /etc/modules
 [ -e /dev/i2c-1 ] || { dtparam i2c_arm=on 2>/dev/null; modprobe i2c-dev; } || true
 id -u m1132-oled >/dev/null 2>&1 || useradd -r -M -s /usr/sbin/nologin -g i2c m1132-oled
+# An installed but disabled unit was turned off by hand: keep it off.
+OLED_STATE=$(systemctl is-enabled m1132-oled 2>/dev/null || true)
 install -o root -g root -m 755 "$SRC/m1132-oled.py" /usr/local/bin/m1132-oled
 install -o root -g root -m 644 "$SRC/m1132-oled.service" /etc/systemd/system/m1132-oled.service
 systemctl daemon-reload
-systemctl enable --now m1132-oled
+if [ "$OLED_STATE" = disabled ]; then
+    echo "m1132-oled is disabled, leaving it off (systemctl enable --now m1132-oled to turn it on)"
+else
+    systemctl enable --now m1132-oled
+fi
+
+# Status page: m1132-web on localhost:8631, nginx in front on port 80.
+id -u m1132-web >/dev/null 2>&1 || useradd -r -M -s /usr/sbin/nologin m1132-web
+install -o root -g root -m 755 "$SRC/m1132-web.py" /usr/local/bin/m1132-web
+install -o root -g root -m 644 "$SRC/m1132-web.service" /etc/systemd/system/m1132-web.service
+install -o root -g root -m 644 "$SRC/nginx-m1132.conf" /etc/nginx/sites-available/m1132
+ln -sf ../sites-available/m1132 /etc/nginx/sites-enabled/m1132
+rm -f /etc/nginx/sites-enabled/default
+nginx -t
+systemctl daemon-reload
+systemctl enable --now m1132-web nginx
+systemctl restart m1132-web
+systemctl reload nginx
+echo "Status page: http://$(hostname).local/"
 
 # Wi-Fi fallback: an AirPrint hotspot with the lowest autoconnect priority, so
 # NetworkManager raises it when no known network is reachable; the
