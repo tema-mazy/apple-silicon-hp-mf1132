@@ -58,18 +58,18 @@ def main():
     if ep is None:
         sys.exit(f"{product}: no printer interface with a bulk OUT endpoint")
 
-    if "FWVER" in device_id(dev, cfg, intf):
-        print(f"{product}: firmware already loaded")
-        return
-
-    with gzip.open(path) as f:
-        fw = f.read()
-
+    # usblp holds the interface; detach it before any transfer, since pyusb
+    # claims the interface for the interface-addressed GET_DEVICE_ID too.
     reattach = dev.is_kernel_driver_active(intf.bInterfaceNumber)
     if reattach:
         dev.detach_kernel_driver(intf.bInterfaceNumber)
     usb.util.claim_interface(dev, intf)
     try:
+        if "FWVER" in device_id(dev, cfg, intf):
+            print(f"{product}: firmware already loaded")
+            return
+        with gzip.open(path) as f:
+            fw = f.read()
         for i in range(0, len(fw), CHUNK):
             ep.write(fw[i:i + CHUNK], TIMEOUT_MS)
     finally:
